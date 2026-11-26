@@ -20,6 +20,8 @@
 #define LABELSIZE 20
 #define LABEL_MIN 1
 
+volatile sig_atomic_t ctrl_c = 0;
+
 //struct para guardar o estado e os dados do utilizador atual
 typedef struct { 
     int logged_in;
@@ -222,15 +224,16 @@ void print_versions(char *response){
 
 // AUXILIARES ENTRE PEERS
 
-// SELECT_PEER: escolhe o peer com a primeira versão disponível do ficheiro
+// GET NÓS -> PEER
+// SELECT_PEER: escolhe o peer com a primeira versão disponível do ficheiro pedido 
 int select_peer(char *response, char *peer_uid, User *user) {
     char *copy = malloc(strlen(response) + 1);
-    if (copy == NULL) {
+    if (copy == NULL) {                                         // resposta do versions interno para obter as versões do ficheiro
         perror("malloc");
         return 0;
     }
 
-    strcpy(copy, response);
+    strcpy(copy, response);                                     // copy será alterado daí fazer uma cópia
     char *token = strtok(copy, " \n");
     if (token == NULL || strcmp(token, "RVR") != 0) {           // RVR
         free(copy);
@@ -249,31 +252,55 @@ int select_peer(char *response, char *peer_uid, User *user) {
     char *publication_time;
     char *availability;
 
-    while ((uid = strtok(NULL, " \n")) != NULL) {               // percorrer todas as versões disponiveis do ficheiro
+    while ((uid = strtok(NULL, " \n")) != NULL) {               // percorrer todas as versões disponíveis do ficheiro
 
         fsize = strtok(NULL, " \n");
         label = strtok(NULL, " \n");
         publication_time = strtok(NULL, " \n");
         availability = strtok(NULL, " \n");
 
-        if (fsize == NULL || label == NULL || publication_time == NULL || availability == NULL) {  // verificar se todos os campos da resposta estão completos
+        // verificar se todos os campos da resposta estão completos
+        if (fsize == NULL || label == NULL || publication_time == NULL || availability == NULL) {  
             free(copy);
             return 0;
         }
 
-        if (strcmp(availability, "AVL") == 0 && valid_uid(uid) 
-            && strcmp(uid, user->uid) != 0) {   // escolher a primeira versao com o user disponivel
+        // escolher a primeira versão com o user disponivel e diferente do nosso user
+        if (strcmp(availability, "AVL") == 0 && valid_uid(uid) && strcmp(uid, user->uid) != 0) {   
             strcpy(peer_uid, uid);
             free(copy);
             return 1;
-        }
+        }                                                       // se não está disponível procura na próxima versão
     }
 
     free(copy);
     return 0;
 }
 
-// RECEIVE_FILE: recebe o conteúdo do ficheiro do peer e cria o localmente
+// SEND_GET: cria pedido de ficheiro através da ligação TCP
+int send_get(int fd_get, char *filename){
+    char message[32];                                       // máximo filename size é 24 + get + espaços+ \n +\0    ou FILENAMESIZE +6
+
+    int size = snprintf(message, sizeof(message), "GET %s\n", filename);        // constrói a mensagem  GET foto.jpg\n
+    if (size < 0 || size >= sizeof(message)) {                                  // verifica que cabe no buffer
+        printf("invalid GET message\n");
+        return 0;
+    }
+
+    // envio da mensagem por tcp ao peer
+    int total = 0;
+    while (total < size) {
+        ssize_t n = write(fd_get, message + total, size - total);               // envia os bytes através do socket TCP para o peer
+        if (n <= 0) {
+            perror("write");
+            return 0;
+        }
+        total += n;
+    }
+    return 1;
+}
+
+// RECEIVE_FILE: recebe o conteúdo do ficheiro do peer e cria-o localmente 
 int receive_file(int fd_get, char* filename) {
     char response[MAXSIZE];                 // resposta do peer (RGT NOK/RGT OK bytes conteudo\n)
     char command[MAXSIZE];                  // RGT
@@ -370,14 +397,15 @@ int receive_file(int fd_get, char* filename) {
 
 }
 
+// GET PEER -> NÓS
 // SEND_RESPONSE: auxiliar a peer_request que envia o conteúdo em 'message' resposta a um pedido GET através do socket TCP
 int send_response(int fd_client, char *message, int size) {
     int total = 0;
     ssize_t n;
 
     while (total < size) {
-        n = send(fd_client, message + total, size - total, MSG_NOSIGNAL);                  // envia os bytes através do socket TCP para o peer
-        
+        n = write(fd_client, message + total, size - total);   // envia os bytes através do socket TCP para o peer
+        // se o socket fechar o sinal SIGPIPE esta protegido 
         if (n <= 0) {
             perror("write");
             return 0;
@@ -389,8 +417,8 @@ int send_response(int fd_client, char *message, int size) {
 
 // PEER_REQUEST: responde ao peer com a resposta ao seu pedido de ficheiro 'GET filename\n' 
 void peer_request(int fd_client){
-    char request[MAXSIZE];                 // guarda o pedido do peer 'GET filename\n'
-    char command[MAXSIZE];
+    char request[MAXSIZE];                  // guarda o pedido do peer 'GET filename\n'
+    char command[MAXSIZE];                  // GET
     char filename[MAXSIZE];
     int total = 0;
     ssize_t bytes;
@@ -415,25 +443,24 @@ void peer_request(int fd_client){
     // Interpretar o pedido 'GET filename' 
     int n = sscanf(request, "%s %s", command, filename);
 
-    if (request[total - 1] != '\n' || n != 2 ||
-        strcmp(command, "GET") != 0 || !valid_filename(filename)) {
-
+    // verifica se o pedido è válido, se não for envia ERR
+    if (request[total - 1] != '\n' || n != 2 || strcmp(command, "GET") != 0 || !valid_filename(filename)) {
         char message[] = "RGT ERR\n";
-        send_response(fd_client, message, strlen(message));     // envia ERR no caso de qualquer tipo de erro no pedido
+        send_response(fd_client, message, strlen(message));     
         return;
     }
 
     // obter o tamanho do ficheiro pedido
     int Fsize = open_file(filename);
 
-    // caso o ficheiro seja maior do que o permitido enviar 
+    // caso o ficheiro seja maior do que o permitido enviar envia NOK sem conteúdo 
     if (Fsize < FSIZE_MIN || Fsize > FSIZE_MAX) {
         char message[] = "RGT NOK\n";
-        send_response(fd_client, message, strlen(message));     // envia a responsta do NOK (sem conteúdo)
+        send_response(fd_client, message, strlen(message));     
         return;
     }
 
-    FILE *file = fopen(filename, "rb");
+    FILE *file = fopen(filename, "rb");             // abre o ficheiro para ler o conteúdo
 
     // se nao consegue abrir envia erro
     if (file == NULL) {
@@ -442,8 +469,8 @@ void peer_request(int fd_client){
         return;
     }
 
-    char message[MAXSIZE];                          // mensagem de resposta correta
-    sprintf(message, "RGT OK %d ", Fsize);
+    char message[MAXSIZE];                          
+    sprintf(message, "RGT OK %d ", Fsize);          // mensagem de resposta correta OK + size
 
     // envia RGT OK FileSize
     if (!send_response(fd_client, message, strlen(message))) {
@@ -458,13 +485,11 @@ void peer_request(int fd_client){
     // leitura do ficheiro que pretendemos enviar
     while (total < Fsize) {
         int to_read = Fsize - total;
-
         if (to_read > MAXSIZE) {
             to_read = MAXSIZE;
         }
 
-        int bytes = fread(content, 1, to_read, file);
-
+        int bytes = fread(content, 1, to_read, file);   // lê o ficheiro
         if (bytes == 0) {
             printf("Error reading file\n");
             fclose(file);
@@ -476,10 +501,8 @@ void peer_request(int fd_client){
             fclose(file);
             return;
         }
-
         total += bytes;
     }
-
     fclose(file);
 
     // termina a resposta ao pedido enviando pelo socket o terminador
@@ -487,7 +510,7 @@ void peer_request(int fd_client){
         return;
     }
 
-    printf("File sent: %s (%d bytes)\n", filename, total);
+    printf("File sent: name: %s (%d bytes)\n", filename, total);
 }
 
 // DS, UDP E TCP
@@ -764,36 +787,13 @@ int connect_peer(char *peer_ip, int peer_tcpport) {
     return fd_get;                                          // devolve o fd do sokcet se funcionar
 }
 
-// SEND_GET: cria pedido de ficheiro através da ligação TCP
-int send_get(int fd_get, char *filename){
-    char message[32];                                       // máximo filename size é 24 + get + espaços+ \n +\0    ou FILENAMESIZE +6
-
-    int size = snprintf(message, sizeof(message), "GET %s\n", filename);        // constrói a mensagem  GET foto.jpg\n
-    if (size < 0 || size >= sizeof(message)) {                                  // verifica que cabe no buffer
-        printf("invalid GET message\n");
-        return 0;
-    }
-
-    // envio da mensagem por tcp ao peer
-    int total = 0;
-    while (total < size) {
-        ssize_t n = write(fd_get, message + total, size - total);               // envia os bytes através do socket TCP para o peer
-        if (n <= 0) {
-            perror("write");
-            return 0;
-        }
-        total += n;
-    }
-    return 1;
-}
 
 
-volatile sig_atomic_t ctrl_c = 0;
 
+// handler do signal ctrl + c para dar logout
 void handle_sigint(int sig) {
-    ctrl_c = 1;
+    ctrl_c = 1;                                         // handler do signal ctrl + c para dar logout
 }
-
 
 // MAIN 
 int main(int argc, char *argv[]) {
@@ -816,17 +816,17 @@ int main(int argc, char *argv[]) {
     char filename[MAXSIZE];
     char label[MAXSIZE];
 
-    struct addrinfo hints;                              // infromações sobre o tipo de socket que queremos criar
+    struct addrinfo hints;                              // informações sobre o tipo de socket que queremos criar
     struct addrinfo *res;                               // o que o getaddrinfo vai devolver, que contem a informação do DS
     struct addrinfo hints_tcp;
     struct addrinfo *res_tcp;
     int fd, errcode, Fsize = 0;
     
-    char peer_ip[16];
+    char peer_ip[16];                                   // informações do peer para comunicação tcp
     int peer_tcpport;
     char peer_uid[UID_SIZE + 1];
 
-    signal(SIGPIPE, SIG_IGN); // casos como write num socket que fecha a meio, write falha e devolve - 1
+    signal(SIGPIPE, SIG_IGN);                           // casos como write num socket que fecha a meio
     signal(SIGINT, handle_sigint);
 
     if(argc != 3 && argc != 5 && argc != 7) {
@@ -890,7 +890,7 @@ int main(int argc, char *argv[]) {
         errcode = getaddrinfo(dsip, dsport, &hints_tcp, &res_tcp);      
         if (errcode != 0) exit(1);
 
-        // TIMEOUT 5s( servidor != DS)
+        // TIMEOUT 5s (quando o servidor não é o DS)
         struct timeval timeout;
         timeout.tv_sec = 5;
         timeout.tv_usec = 0;
@@ -902,9 +902,10 @@ int main(int argc, char *argv[]) {
             exit(1);
         }
         
+        // socket tcp que fica à escuta de ligações de outros users
         int fd_peer;
-        fd_peer = socket(AF_INET, SOCK_STREAM, 0);
-        if (fd_peer == -1) {
+        fd_peer = socket(AF_INET, SOCK_STREAM, 0);      // cria socket tcp para comunicação com o peer
+        if (fd_peer == -1) {    
             perror("socket");
             exit(1);
         }
@@ -915,9 +916,9 @@ int main(int argc, char *argv[]) {
         sprintf(peerport_str, "%d", peerport);
         memset(&hints_peer, 0, sizeof(hints_peer));
 
-        hints_peer.ai_family = AF_INET;  //endereços IPv4
-        hints_peer.ai_socktype = SOCK_STREAM; //TCP 
-        hints_peer.ai_flags = AI_PASSIVE;
+        hints_peer.ai_family = AF_INET;                 // endereços IPv4
+        hints_peer.ai_socktype = SOCK_STREAM;           // TCP 
+        hints_peer.ai_flags = AI_PASSIVE;               
 
         errcode = getaddrinfo(NULL, peerport_str, &hints_peer, &res_peer);
 
@@ -927,6 +928,7 @@ int main(int argc, char *argv[]) {
             exit(1);
         }
 
+        // associa o socket ao porto local para quando chegarem ligações, utilizarem este socket
         if (bind(fd_peer, res_peer->ai_addr, res_peer->ai_addrlen) == -1) {
             perror("bind");
             freeaddrinfo(res_peer);
@@ -936,53 +938,54 @@ int main(int argc, char *argv[]) {
 
         freeaddrinfo(res_peer);
 
-        if (listen(fd_peer, 5) == -1) {
-            perror("listen");
+        if (listen(fd_peer, 5) == -1) {                 // a aplicação fica à espera de ligações no porto indicado
+            perror("listen");                           // 5 é o número de ligações que aceitamos em espera do accept  
             close(fd_peer);
             exit(1);
         }
 
-        fd_set inputs, testfds;
-        FD_ZERO(&inputs);
-        FD_SET(STDIN_FILENO, &inputs);         //terminal para ler comandos escritos pelo user
-        FD_SET(fd_peer, &inputs);             //novas conexões de peers
+        fd_set inputs, testfds;                         // inputs é a lista de fds que o select fica a vigiar
+        FD_ZERO(&inputs);                               // começa o conjunto de inputs vazio
+        FD_SET(STDIN_FILENO, &inputs);                  // terminal para ler comandos escritos pelo user
+        FD_SET(fd_peer, &inputs);                       // novas conexões de peers
 
-        int max_fd;                          //maior descriptor que o select vai monitorizar
+        int max_fd;                                     // maior descriptor para o select saber até onde procurar descriptors
         if (fd_peer > STDIN_FILENO) { 
             max_fd = fd_peer;
         } else {
             max_fd = STDIN_FILENO;
         }
 
-        // comandos
+        // COMANDOS
         while(1) {
 
-            testfds = inputs;               //copiar os descriptors para testfds que queremos monitorizar 
-            int n = select(max_fd + 1, &testfds, NULL, NULL, NULL);
-            if (n == -1) {
-                if (errno == EINTR) {
+            testfds = inputs;                           // copiar os descriptors para testfds que queremos monitorizar (select altera)
+            
+            // SO diz ao select para verificar descritores de 0 a max_fd incluído
+            int n = select(max_fd + 1, &testfds, NULL, NULL, NULL); 
+            if (n == -1) {                              // n indica quantos descriptors ficaram  prontos
+                if (errno == EINTR) {                   // verifica se o select falhou por signal
                     if (ctrl_c) {
                         ctrl_c = 0;
 
                         if (user.logged_in) {
-                            convert_ds("logout", &user, ds_command,
-                                    filename, Fsize, label, peer_uid);
+                            convert_ds("logout", &user, ds_command, filename, Fsize, label, peer_uid);
 
                             if (ds_communication(fd, ds_command, response, res)) {
                                 ds_reply(response, &user, peer_ip, &peer_tcpport);
                             }
                         }
                     }
-                    break;
+                    break;                              // caso o erro seja de signal ctrlC manda pedido de logout e acaba o programa
                 }
                 perror("select");
                 break;
             }
-            if (FD_ISSET(STDIN_FILENO, &testfds)) { //verifica se o terminal tem dados para ler
-                if(fgets(buffer, MAXSIZE, stdin) == NULL) {           // lê a linha escrita no terminal
+            if (FD_ISSET(STDIN_FILENO, &testfds)) {                 // FD_ISSET diz se o fd foi marcado pronto pelo select
+                if(fgets(buffer, MAXSIZE, stdin) == NULL) {         // lê a linha escrita no terminal
                     break;
                 }
-                if(sscanf(buffer, "%s", command)!= 1) continue;      // retiramos a primeira palavra(comando ex.login)
+                if(sscanf(buffer, "%s", command)!= 1) continue;     // retiramos a primeira palavra (comando ex. login)
                 
                 // LOGIN
                 if (strcmp(command, "login") == 0) {
@@ -991,7 +994,7 @@ int main(int argc, char *argv[]) {
                         printf("Incorrect arguments\n");
                         continue;
                     }
-                    if(user.logged_in) {                            // se já existe alguem logged in, nao permitimos outro login
+                    if(user.logged_in) {                            // se já existe alguém logged in, não permitimos outro login
                         printf("Please logout first\n");
                         continue;
                     }
@@ -1001,9 +1004,9 @@ int main(int argc, char *argv[]) {
                         strcpy(user.uid, uid_aux);
                         strcpy(user.password, password_aux);
 
-                        convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   //converte dados do user numa mensagem para DS
-                        if (ds_communication(fd, ds_command, response, res)) {                      //envia a mensagem para o DS e recebe resposta
-                            ds_reply(response, &user, peer_ip, &peer_tcpport);                      //interpreta a resposta do DS
+                        convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // converte dados do user numa mensagem para DS
+                        if (ds_communication(fd, ds_command, response, res)) {                      // envia a mensagem para o DS e recebe resposta
+                            ds_reply(response, &user, peer_ip, &peer_tcpport);                      // interpreta a resposta do DS
                         }
                     } else {
                         printf("Incorrect arguments\n");
@@ -1011,7 +1014,7 @@ int main(int argc, char *argv[]) {
                     
                 // LOGOUT
                 } else if (strcmp(command, "logout") == 0) {
-                    if (!user.logged_in) {                          // so faz log out se estiver alguem logged in
+                    if (!user.logged_in) {                          // só faz log out se estiver alguem logged in
                         printf("Please login first\n");
                         continue;
                     }
@@ -1049,12 +1052,13 @@ int main(int argc, char *argv[]) {
                         continue;
                     }
 
-                    int n = sscanf(buffer, "%*s %s %s", filename, label);  // ignoramos a primeira palavra e lemos o filename e label
+                    // ignoramos a primeira palavra e lemos o filename e label
+                    int n = sscanf(buffer, "%*s %s %s", filename, label);  
                     if (n != 2) {
                         printf("Incorrect arguments\n");
                         continue;
                     }
-                    Fsize = open_file(filename);                    // tenta abrir o ficheiro e obter o tamanho
+                    Fsize = open_file(filename);                     // tenta abrir o ficheiro e obter o tamanho
                     if (Fsize == -1) {
                         printf ("File does not exist\n");
                         continue;
@@ -1067,7 +1071,7 @@ int main(int argc, char *argv[]) {
                     }
 
                     // conversão, comunicação UDP, resposta
-                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);                     // comunicação com o DS 
+                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // comunicação com o DS 
                     if (ds_communication(fd, ds_command, response, res)) {
                         ds_reply(response, &user, peer_ip, &peer_tcpport);
                     } 
@@ -1089,7 +1093,7 @@ int main(int argc, char *argv[]) {
                     }
 
                     // conversão, comunicação UDP, resposta
-                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);                     // comunicação com o DS 
+                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // comunicação com o DS 
                     if (ds_communication(fd, ds_command, response, res)) {
                         ds_reply(response, &user, peer_ip, &peer_tcpport);
                     }
@@ -1097,7 +1101,7 @@ int main(int argc, char *argv[]) {
                 // LIST
                 } else if (strcmp(command, "list") == 0) {
                     // conversão, comunicação UDP, resposta
-                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);                     // comunicação com o DS 
+                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // comunicação com o DS 
                     if (ds_communication(fd, ds_command, response, res)) {
                         ds_reply(response, &user, peer_ip, &peer_tcpport);
                     }
@@ -1110,12 +1114,12 @@ int main(int argc, char *argv[]) {
                         printf("Incorrect arguments\n");
                         continue;
                     }
-                    if (!valid_filename(filename)) {                    // valida filename
+                    if (!valid_filename(filename)) {                 // valida filename
                         printf("Invalid file\n");
                         continue;
                     }
                     // conversão, comunicação TCP, resposta
-                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);                     // comunicação com o DS 
+                    convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // comunicação com o DS 
                     if (ds_tcp_communication(ds_command, response, res_tcp)) {
                         ds_reply(response, &user, peer_ip, &peer_tcpport);
                     } 
@@ -1137,14 +1141,14 @@ int main(int argc, char *argv[]) {
                     }
                     
                     // obtem o versions do ficheiro pedido internamente
-                    convert_ds("versions", &user, ds_command, filename, Fsize, label, peer_uid);     // pedir versions ao DS
+                    convert_ds("versions", &user, ds_command, filename, Fsize, label, peer_uid);    // pedir versions ao DS
                     if (!ds_tcp_communication(ds_command, response, res_tcp)) {
                         printf("error communicating to ds\n");
                         continue;
                     }
 
                     // seleciona o peer mais recente
-                    if (!select_peer(response, peer_uid, &user)) {                                   // escolher o peer com a primeira versão disponível do ficheiro
+                    if (!select_peer(response, peer_uid, &user)) {      // escolher o peer com a primeira versão disponível do ficheiro
                         printf("No available peer found\n");
                         continue;
                     }
@@ -1164,10 +1168,6 @@ int main(int argc, char *argv[]) {
                         continue;
                     }
 
-                    // TESTE LOCAL - retirar
-                    #ifdef LOCALTEST
-                    strcpy(peer_ip, "127.0.0.1");   // só para testes na mesma máquina
-                    #endif  
 
                     int fd_get = connect_peer(peer_ip, peer_tcpport);                               // estabelecer ligação TCP com o peer
                     if (fd_get == -1) {
@@ -1181,7 +1181,6 @@ int main(int argc, char *argv[]) {
                         continue;
                     }
 
-                    //falta receber a resposta do peer e guardar o ficheiro ig
                     if (!receive_file(fd_get, filename)) {
                         close(fd_get);
                         continue;
@@ -1193,19 +1192,17 @@ int main(int argc, char *argv[]) {
                     printf("Unknown command\n");
                 } 
             }
-            if (FD_ISSET(fd_peer, &testfds)){
-                int fd_client = accept(fd_peer, NULL, NULL);
+            // fd_peer mantem se aberto, fd client fecha assim que termina a conversa
+            if (FD_ISSET(fd_peer, &testfds)){                           // o select marcou fd_peer como pronto
+                int fd_client = accept(fd_peer, NULL, NULL);            // atende a ligação e devolve o descritor para o peer
                 if (fd_client == -1) {
                     perror("accept");
                     continue;
                 }
-                set_timeout(fd_client, 5);
-                //receber a mensagem GET filename do outro peer
-                //verificar se o ficheiro existe e está disponível
-                //enviar RGT OK + tamanho + conteúdo do ficheiro ou RGT NOK se não estiver disponível
-                
-                peer_request(fd_client);
-                close(fd_client); // apenas aceitamos a conexão e fechamos, não há comunicação com o peer
+                set_timeout(fd_client, 5);                              
+                 
+                peer_request(fd_client);                                // lê o pedido do peer "GET" e responde-lhe com possivelmente o contéudo
+                close(fd_client);                                       // apenas aceitamos a conexão e fechamos, não há comunicação com o peer
             }
         
         }
@@ -1217,6 +1214,9 @@ int main(int argc, char *argv[]) {
     return 0;
     
 }
+
+// SELECT diz ao programa que pode aceitar comandos do fd do teclado e do fd do socket ao mesmo tempo, sem nao dava ao mesmo tempo
+
 //./user -m 58001 -n 193.136.138.142 -p 59000
 // ./user -m peerport [-n DSIP] [-p DSport]
 
