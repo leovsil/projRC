@@ -19,7 +19,7 @@
 #define FSIZE_MAX 10000000
 #define LABELSIZE 20
 #define LABEL_MIN 1
-
+#define VERSIONS_MAXSIZE 1000000
 volatile sig_atomic_t ctrl_c = 0;
 
 //struct para guardar o estado e os dados do utilizador atual
@@ -568,9 +568,10 @@ int ds_communication(int fd, char *message, char *response, struct addrinfo *res
 }
 
 // DS_TCP_COMMUNICATION: comunicação TCP para o DS: cria socket, connect, envia message e recebe em response
-int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tcp) {
+int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tcp, int capacity) {
     int fd_tcp, total = 0;
     ssize_t n;
+    int size = strlen(message);
     
     fd_tcp = socket(AF_INET, SOCK_STREAM, 0);
     if(fd_tcp == -1) {
@@ -586,21 +587,26 @@ int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tc
         return 0;
     }
 
-    n = write(fd_tcp, message, strlen(message));        // envia mensagem para o DS, escreve bytes no socket
-    
-    if (n == -1) {
-        perror("write");
-        close(fd_tcp);
-        return 0;
+
+    while (total < size) {
+        n = write(fd_tcp, message + total, size - total);
+        
+        if (n < 0) {
+            perror("write");
+            close(fd_tcp);
+            return 0;
+        }
+
+        if (n == 0) {
+            printf("Connection closed\n");
+            close(fd_tcp);
+            return 0;
+        }
+        total += n;
     }
-    if (n != strlen(message)) {
-        perror("write");
-        close(fd_tcp);
-        return 0;
-    }
-    
-    while (total < MAXSIZE - 1) {
-        n = read(fd_tcp, response + total, MAXSIZE - 1 - total);
+    total = 0;
+    while (total < capacity - 1) {
+        n = read(fd_tcp, response + total, capacity - 1 - total);
         if (n == -1) {
             perror("read");
             close(fd_tcp);
@@ -616,7 +622,11 @@ int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tc
             break;
         }
     }
-
+    if (total == 0 || response[total - 1] != '\n') {
+        printf("Incomplete DS response\n");
+        close(fd_tcp);
+        return 0;
+    }
     response[total] = '\0';                                 // transforma os bytes recebidos numa string valida 
     close(fd_tcp);
     return 1;
@@ -1118,11 +1128,18 @@ int main(int argc, char *argv[]) {
                         printf("Invalid file\n");
                         continue;
                     }
+
+                    char *versions_response = malloc(VERSIONS_MAXSIZE);
+                    if (versions_response == NULL) {
+                        perror("malloc");
+                        continue;
+                    }
                     // conversão, comunicação TCP, resposta
                     convert_ds(command, &user, ds_command, filename, Fsize, label, peer_uid);   // comunicação com o DS 
-                    if (ds_tcp_communication(ds_command, response, res_tcp)) {
-                        ds_reply(response, &user, peer_ip, &peer_tcpport);
+                    if (ds_tcp_communication(ds_command, versions_response, res_tcp, VERSIONS_MAXSIZE)) {
+                        ds_reply(versions_response, &user, peer_ip, &peer_tcpport);
                     } 
+                    free(versions_response);
 
                 // GET
                 } else if(strcmp(command, "get") == 0) {
@@ -1139,20 +1156,29 @@ int main(int argc, char *argv[]) {
                         printf("Invalid file\n");
                         continue;
                     }
+
+                    char *versions_response = malloc(VERSIONS_MAXSIZE);
+                    if (versions_response == NULL) {
+                        perror("malloc");
+                        continue;
+                    }
                     
                     // obtem o versions do ficheiro pedido internamente
                     convert_ds("versions", &user, ds_command, filename, Fsize, label, peer_uid);    // pedir versions ao DS
-                    if (!ds_tcp_communication(ds_command, response, res_tcp)) {
+                    if (!ds_tcp_communication(ds_command, versions_response, res_tcp, VERSIONS_MAXSIZE)) {
                         printf("error communicating to ds\n");
+                        free(versions_response);
                         continue;
                     }
 
                     // seleciona o peer mais recente
-                    if (!select_peer(response, peer_uid, &user)) {      // escolher o peer com a primeira versão disponível do ficheiro
+                    if (!select_peer(versions_response, peer_uid, &user)) {      // escolher o peer com a primeira versão disponível do ficheiro
                         printf("No available peer found\n");
+                        free(versions_response);
                         continue;
                     }
-                    
+                    free(versions_response);
+
                     convert_ds("where", &user, ds_command, filename, Fsize, label, peer_uid);       // construir a mensagem do where para o DS
                     if (!ds_communication(fd, ds_command, response, res)) {                         // enviar WHR ao DS por udp
                         printf("error communicating to ds\n");
