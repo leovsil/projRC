@@ -34,7 +34,8 @@ int main(int argc, char *argv[]) {
 
     signal(SIGPIPE, SIG_IGN);                           // casos como write num socket que fecha a meio
     signal(SIGINT, handle_sigint);
-
+    signal(SIGCHLD, SIG_IGN);
+    
     if(argc != 3 && argc != 5 && argc != 7) {
         printf("Usage: %s -m peerport [-n DSIP] [-p DSport]\n", argv[0]);
         exit(1);
@@ -421,10 +422,27 @@ int main(int argc, char *argv[]) {
                     perror("accept");
                     continue;
                 }
-                set_timeout(fd_client, 5);                              
-                 
-                peer_request(fd_client);                                // lê o pedido do peer "GET" e responde-lhe com possivelmente o contéudo
-                close(fd_client);                                       // apenas aceitamos a conexão e fechamos, não há comunicação com o peer
+                pid_t pid = fork();
+
+                if (pid == -1) {
+                    perror("fork");
+                    close(fd_client);
+                    continue;
+                }
+
+                // PROCESSO FILHO
+                if (pid == 0) {
+                    signal(SIGINT, SIG_IGN);
+                    close(fd_peer);
+                    close(fd);
+                    set_timeout(fd_client, 5);
+                    peer_request(fd_client);
+                    close(fd_client);
+                    _exit(0);
+                }
+
+                // PROCESSO PRINCIPAL
+                close(fd_client);                                
             }
         
         }
