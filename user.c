@@ -340,8 +340,11 @@ int receive_file(int fd_get, char* filename) {
         return 0;
     }
     
+    char filename_aux[FILENAMESIZE + 6];
+    snprintf(filename_aux, sizeof(filename_aux), "%s(1)", filename);
+
     // abrimos o ficheiro localmente (se não existir é criado, se existir o conteúdo anterior é apagado)
-    FILE *file = fopen(filename, "wb");            
+    FILE *file = fopen(filename_aux, "wb");    
 
     if (file == NULL) {
         perror("fopen");
@@ -365,7 +368,7 @@ int receive_file(int fd_get, char* filename) {
         if (n <= 0 || fwrite(content, 1, n, file) != n) {   // fwrite escreve n elementos de 1 byte vindos de content no ficheiro
             printf("Error receiving or writing file\n");
             fclose(file);
-            remove(filename);
+            remove(filename_aux);
             return 0;
         }
 
@@ -379,14 +382,20 @@ int receive_file(int fd_get, char* filename) {
     if (n != 1 || end_char != '\n') {            // confirma que é 1 byte de \n e nao é escrito
         printf("Invalid end of response\n");
         fclose(file);
-        remove(filename);
+        remove(filename_aux);
         return 0;
     }
 
     // fecha o ficheiro
     if (fclose(file) != 0) {
         printf("Error saving file\n");
-        remove(filename);
+        remove(filename_aux);
+        return 0;
+    }
+
+    if(rename(filename_aux, filename) != 0) {
+        perror("rename");
+        remove(filename_aux);
         return 0;
     }
 
@@ -558,8 +567,7 @@ int ds_communication(int fd, char *message, char *response, struct addrinfo *res
         } else {
             perror("recvfrom");
         }
-        exit(1);
-        //return 0; erro a ver
+        return 0;
     }
     
     response[n] = '\0';                                       // adiciona o terminador de string no final da resposta
@@ -644,6 +652,10 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
     }
     if(n != 2) { //o resto tem que ter exatamente 2 campos
         printf("Invalid DS response\n");
+        return;
+    }
+    if (strcmp(status, "ERR") == 0) {
+        printf("Invalid request");
         return;
     }
     
@@ -1001,7 +1013,7 @@ int main(int argc, char *argv[]) {
                 if (strcmp(command, "login") == 0) {
                     int n = sscanf(buffer, "%*s %s %s", uid_aux, password_aux);
                     if (n != 2) {
-                        printf("Incorrect arguments\n");
+                        printf("Incorrect arguments\n"); 
                         continue;
                     }
                     if(user.logged_in) {                            // se já existe alguém logged in, não permitimos outro login
