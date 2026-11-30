@@ -538,8 +538,7 @@ int ds_communication(int fd, char *message, char *response, struct addrinfo *res
         } else {
             perror("recvfrom");
         }
-        exit(1);
-        //return 0; erro a ver
+        return 0;
     }
     
     response[n] = '\0';                                       // adiciona o terminador de string no final da resposta
