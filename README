@@ -1,0 +1,67 @@
+NetBoX – Redes de Computadores 2026/2027
+
+Grupo: 22
+Turno: L07
+Elementos: Leonor Silvestre 114603
+           Rita Chung 114627
+
+
+DESCRIÇÃO DO PROJETO
+
+O NetBoX é uma aplicação distribuída de partilha de ficheiros que permite aos utilizadores publicar, pesquisar e descarregar ficheiros diretamente de outros peers.
+
+A aplicação comunica com o Directory Server (DS) através dos protocolos UDP e TCP, sendo a transferência de ficheiros entre peers realizada através de TCP.
+
+
+COMPILAÇÃO
+
+Para compilar o projeto, executar o seguinte comando make
+
+
+
+EXECUÇÃO
+
+    ./user -m peerport [-n DSIP] [-p DSport]
+
+- peerport – Porto TCP local (obrigatório).
+- DSIP – Endereço do Directory Server (opcional).
+- DSport – Porto do Directory Server (opcional).
+
+Quando omitidos, são utilizados os seguintes valores:
+
+- DSIP: tejo.tecnico.ulisboa.pt
+- DSport: 59000
+
+
+
+COMANDOS DISPONÍVEIS
+
+- login UID password – Iniciar sessão ou registar um utilizador.
+- logout – Terminar sessão.
+- unregister – Eliminar o registo do utilizador.
+- publish filename label – Publicar um ficheiro.
+- remove filename – Remover a publicação de um ficheiro.
+- list – Listar os ficheiros publicados.
+- versions filename – Consultar as versões de um ficheiro.
+- get filename – Descarregar um ficheiro de outro peer.
+- exit – Terminar a aplicação.
+
+O comando where é utilizado internamente durante a execução do comando get.
+
+Os ficheiros descarregados são guardados na diretoria de execução da aplicação.
+
+
+ORGANIZAÇÃO DOS FICHEIROS
+
+- main.c – Inicialização da aplicação, interpretação dos comandos e gestão dos sockets através de select().
+- functions.c – Implementação das funções de validação, comunicação com o DS e transferência de ficheiros entre peers.
+- functions.h – Declaração das funções, estruturas e constantes utilizadas.
+- Makefile – Compilação do projeto.
+- readme.txt – Documentação do projeto.
+
+
+ROBUSTEZ E LIMITAÇÕES
+
+A aplicação inclui mecanismos de validação de argumentos, tratamento de erros, timeouts e ciclos de leitura e escrita para lidar com mensagens TCP fragmentadas.
+
+Os pedidos GET recebidos são processados sequencialmente. Caso a ligação ao peer selecionado falhe, não é feita uma nova tentativa com outro peer disponível.
