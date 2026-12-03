@@ -2,21 +2,12 @@ NetBoX – Redes de Computadores 2026/2027
 
 Grupo: 22
 Turno: L07
-Elementos: Leonor Silvestre 114603
-           Rita Chung 114627
-
-
-DESCRIÇÃO DO PROJETO
-
-O NetBoX é uma aplicação distribuída de partilha de ficheiros que permite aos utilizadores publicar, pesquisar e descarregar ficheiros diretamente de outros peers.
-
-A aplicação comunica com o Directory Server (DS) através dos protocolos UDP e TCP, sendo a transferência de ficheiros entre peers realizada através de TCP.
+Elementos: Leonor Silvestre 114603, Rita Chung 114627
 
 
 COMPILAÇÃO
 
 Para compilar o projeto, executar o seguinte comando make
-
 
 
 EXECUÇÃO
@@ -31,7 +22,6 @@ Quando omitidos, são utilizados os seguintes valores:
 
 - DSIP: tejo.tecnico.ulisboa.pt
 - DSport: 59000
-
 
 
 COMANDOS DISPONÍVEIS
@@ -60,8 +50,6 @@ ORGANIZAÇÃO DOS FICHEIROS
 - readme.txt – Documentação do projeto.
 
 
-ROBUSTEZ E LIMITAÇÕES
+ROBUSTEZ
 
-A aplicação inclui mecanismos de validação de argumentos, tratamento de erros, timeouts e ciclos de leitura e escrita para lidar com mensagens TCP fragmentadas.
-
-Os pedidos GET recebidos são processados sequencialmente. Caso a ligação ao peer selecionado falhe, não é feita uma nova tentativa com outro peer disponível.
+A aplicação inclui validação dos argumentos e comandos introduzidos pelo utilizador, tratamento de erros nas chamadas de sistema e nas mensagens do protocolo, assim como timeouts para evitar bloqueios indefinidos. Foram também implementados ciclos de leitura e escrita para lidar com transferências parciais de dados em TCP, verificações do estado de autenticação do utilizador e o fecho adequado dos sockets e ficheiros utilizados, de modo a evitar que a aplicação termine inesperadamente em situações de erro.
