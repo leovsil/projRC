@@ -273,10 +273,10 @@ int send_get(int fd_get, char *filename){
 
 // RECEIVE_FILE: recebe o conteúdo do ficheiro do peer e cria-o localmente 
 int receive_file(int fd_get, char* filename) {
-    char response[MAXSIZE];                             // resposta do peer (RGT NOK/RGT OK bytes conteudo\n)
-    char command[MAXSIZE];                              // RGT
-    char status [MAXSIZE];                              // OK, NOK
-    int total = 0, spaces = 0;                          // total: bytes da response, Fsize tamanho ficheiro da response
+    char response[MAXSIZE];                 // resposta do peer (RGT NOK/RGT OK bytes conteudo\n)
+    char command[MAXSIZE];                  // RGT
+    char status [MAXSIZE];                  // OK, NOK
+    int total = 0, spaces = 0;              // total: bytes da response, Fsize tamanho ficheiro da response
     int Fsize;
     ssize_t bytes;
 
@@ -289,15 +289,15 @@ int receive_file(int fd_get, char* filename) {
         }
 
        char c = response[total];
-       total++;                                         // total de caracteres recebidos até agora
+       total++;                                 // total de caracteres recebidos até agora
        if(c == ' ') spaces++;
-       if(spaces == 3 || c == '\n') break;              // spaces = 3 o próximo byte é conteúdo e '\n' para casos de NOK (sem filename)
+       if(spaces == 3 || c == '\n') break;      // spaces = 3 o próximo byte é conteúdo e '\n' para casos de NOK (sem filename)
     }
     // para de ler do socket quando acaba a resposta ou o conteúdo começa no byte seguinte
-    response[total] = '\0';                             // fica com o lido do socket
+    response[total] = '\0';                     // fica com o lido do socket
     int n = sscanf(response, "%3s %3s %d", command, status, &Fsize);
 
-    if (n < 2 || strcmp(command, "RGT") != 0) {         // verifica se a resposta é válida
+    if (n < 2 || strcmp(command, "RGT") != 0) {
         printf("Invalid peer response\n");  
         return 0;
     }
@@ -311,20 +311,16 @@ int receive_file(int fd_get, char* filename) {
         return 0;
     }
     
-    char filename_aux[FILENAMESIZE + 6];
-    // acrescenta (1) ao nome original para nao escrever no ficheiro definitivo caso seja um ficheiro com o mesmo nome mas conteúdo diferente
-    snprintf(filename_aux, sizeof(filename_aux), "%s(1)", filename);    
-
-    // abrimos o ficheiro localmente 
-    FILE *file = fopen(filename_aux, "wb");             
+    // abrimos o ficheiro localmente (se não existir é criado, se existir o conteúdo anterior é apagado)
+    FILE *file = fopen(filename, "wb");            
 
     if (file == NULL) {
         perror("fopen");
         return 0;
     }
 
-    char content[MAXSIZE];                              // buffer que armazena o conteúdo do ficheiro recebido
-    total = 0;                                          // nº bytes do ficheiro guardados
+    char content[MAXSIZE];                      // buffer que armazena o conteúdo do ficheiro recebido
+    total = 0;                                  // nº bytes do ficheiro guardados
 
     // lê do socket o resto da mensagem que contém o conteúdo do ficheiro
     while (total < Fsize) {    
@@ -340,7 +336,7 @@ int receive_file(int fd_get, char* filename) {
         if (n <= 0 || fwrite(content, 1, (size_t)n, file) != (size_t)n) {   // fwrite escreve n elementos de 1 byte vindos de content no ficheiro
             printf("Error receiving or writing file\n");
             fclose(file);
-            remove(filename_aux);
+            remove(filename);
             return 0;
         }
 
@@ -354,20 +350,14 @@ int receive_file(int fd_get, char* filename) {
     if (n != 1 || end_char != '\n') {            // confirma que é 1 byte de \n e nao é escrito
         printf("Invalid end of response\n");
         fclose(file);
-        remove(filename_aux);
+        remove(filename);
         return 0;
     }
 
     // fecha o ficheiro
     if (fclose(file) != 0) {
         printf("Error saving file\n");
-        remove(filename_aux);
-        return 0;
-    }
-
-    if(rename(filename_aux, filename) != 0) {
-        perror("rename");
-        remove(filename_aux);
+        remove(filename);
         return 0;
     }
 
