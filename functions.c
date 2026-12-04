@@ -5,10 +5,10 @@ volatile sig_atomic_t ctrl_c = 0;
 
 // validação do UID
 int valid_uid(const char *uid) {
-    if (strlen(uid) != UID_SIZE) { //user ID tem de ter exatamente 6 dígitos
+    if (strlen(uid) != UID_SIZE) {                       // user ID tem de ter exatamente 6 dígitos
         return 0;
     }
-    for (int i = 0; i < UID_SIZE; i++) {                            // verfica se todos os caracteres são dígitos                             
+    for (int i = 0; i < UID_SIZE; i++) {                 // verfica se todos os caracteres são dígitos                             
         if (!isdigit(uid[i])) {
             return 0;
         }
@@ -18,14 +18,14 @@ int valid_uid(const char *uid) {
 
 // validação da password
 int valid_password (const char *password) {
-    if (strlen(password) != PASSWORD_SIZE) { // password tem de ter exatamente 8 caractéres alfanuméricos
+    if (strlen(password) != PASSWORD_SIZE) {            // password tem de ter exatamente 8 caractéres alfanuméricos
         return 0;
     }
     for (int i = 0; i < PASSWORD_SIZE; i++) {
         char c = password[i];
         if (!((c >= '0' && c <= '9') ||
               (c >= 'A' && c <= 'Z') ||
-              (c >= 'a' && c <= 'z'))) {        //verificamos se o caracter nao pertence a nenhum destes grupos: numeros, letras maiusculas e minusculas
+              (c >= 'a' && c <= 'z'))) {                // verificamos se o caracter nao pertence a nenhum destes grupos: numeros, letras maiusculas e minusculas
             return 0;
         }
     }
@@ -39,7 +39,7 @@ int valid_peerport(int peerport) {
 
 // validação do filename
 int valid_filename(char *filename) {
-    if (strlen(filename) > 24) {                        //comprimento máximo de 24 caracteres
+    if (strlen(filename) > 24) {                        // comprimento máximo de 24 caracteres
          return 0;
     } 
     int i = 0;
@@ -49,7 +49,7 @@ int valid_filename(char *filename) {
         }
         i++;
     }
-    if (filename[i] != '.' || i == 0) { // garante que tem extensão(ponto) e existe um caracter antes o ponto
+    if (filename[i] != '.' || i == 0) {                 // garante que tem extensão(ponto) e existe um caracter antes o ponto
         return 0;
     }
     i++;  // saltar o ponto
@@ -108,8 +108,8 @@ int open_file(char *filename) {
     if (fseek(file, 0, SEEK_END) != 0) {
         fclose(file);
         return -1;
-    };                          // move o cursor ate ao fim do ficheiro
-    long bytes = ftell(file);   // ftell diz a posicao atual do cursor que é o taamnho do ficheiro
+    };                                              // move o cursor ate ao fim do ficheiro
+    long bytes = ftell(file);                       // ftell diz a posicao atual do cursor que é o taamnho do ficheiro
     
     if (bytes<0) {
         fclose(file);
@@ -129,32 +129,32 @@ void set_timeout(int fd, int secs) {
 // PRINT_LIST: imprime uma lista dos ficheiros disponíveis (50 máx)
 void print_list(char *response) {
     char copy[MAXSIZE];
-    strcpy(copy, response); //copy = "RLS OK foto.jpg trabalho.pdf teste.txt\n" porque o strtok altera a string original
+    strcpy(copy, response);                         //copy = "RLS OK foto.jpg trabalho.pdf teste.txt\n" porque o strtok altera a string original
 
-    char *token = strtok(copy, " \n");  //RLS
-    token = strtok(NULL, " \n");        //OK e o NULL é para comecar na msm string onde estava
-    token = strtok(NULL, " \n");        //primeiro filename
+    char *token = strtok(copy, " \n");              // RLS
+    token = strtok(NULL, " \n");                    // OK e o NULL é para comecar na msm string onde estava
+    token = strtok(NULL, " \n");                    // primeiro filename
 
     int i = 1;
     while(token != NULL) {
         printf("%d %s\n", i, token);
         i++;
-        token = strtok(NULL, " \n"); //separar ppor espaço ou newline, vai buscar o proximo filename
+        token = strtok(NULL, " \n");                // separar ppor espaço ou newline, vai buscar o proximo filename
     }
     
 }
 
 // PRINT_VERSIONS: imprime que versões há disponíveis do ficheiro segundo as informações do DS
 void print_versions(char *response){
-    char *copy = malloc(strlen(response) + 1);      // aloca a memoria para as versões para não desperdiçar memória, +1 para o \0
+    char *copy = malloc(strlen(response) + 1);      // aloca a memoria para as versões pois exige mais espaço que o buffer normal
     if (copy == NULL) {
         perror("malloc");
         return;
     }
     strcpy(copy, response);
 
-    strtok(copy, " \n");  // RVS
-    strtok(NULL, " \n");        // OK 
+    strtok(copy, " \n");                            // RVS
+    strtok(NULL, " \n");                            // OK 
 
     char *uid;
     char *fsize;
@@ -188,7 +188,7 @@ void print_versions(char *response){
             printf("Availability: Not Available\n");
         }
         printf("\n");
-        i++; // passamos para o numero da proxima versão
+        i++;                                            // passamos para o número da próxima versão
     }
     free(copy);
 }
@@ -199,19 +199,19 @@ void print_versions(char *response){
 // SELECT_PEER: escolhe o peer com a primeira versão disponível do ficheiro pedido 
 int select_peer(char *response, char *peer_uid, User *user) {
     char *copy = malloc(strlen(response) + 1);
-    if (copy == NULL) {                                         // resposta do versions interno para obter as versões do ficheiro
+    if (copy == NULL) {                                  // resposta do versions interno para obter as versões do ficheiro
         perror("malloc");
         return 0;
     }
 
-    strcpy(copy, response);                                     // copy será alterado daí fazer uma cópia
+    strcpy(copy, response);                              // copy será alterado daí fazer uma cópia
     char *token = strtok(copy, " \n");
-    if (token == NULL || strcmp(token, "RVR") != 0) {           // RVR
+    if (token == NULL || strcmp(token, "RVR") != 0) {    // RVR
         free(copy);
         return 0;
     }
 
-    token = strtok(NULL, " \n");                                // OK
+    token = strtok(NULL, " \n");                         // OK
     if (token == NULL || strcmp(token, "OK") != 0) {
         free(copy);
         return 0;
@@ -223,7 +223,7 @@ int select_peer(char *response, char *peer_uid, User *user) {
     char *publication_time;
     char *availability;
 
-    while ((uid = strtok(NULL, " \n")) != NULL) {               // percorrer todas as versões disponíveis do ficheiro
+    while ((uid = strtok(NULL, " \n")) != NULL) {       // percorrer todas as versões disponíveis do ficheiro
 
         fsize = strtok(NULL, " \n");
         label = strtok(NULL, " \n");
@@ -236,24 +236,24 @@ int select_peer(char *response, char *peer_uid, User *user) {
             return 0;
         }
 
-        // escolher a primeira versão com o user disponivel e diferente do nosso user
+        // escolher a primeira versão com o user disponível e diferente do nosso user
         if (strcmp(availability, "AVL") == 0 && valid_uid(uid) && strcmp(uid, user->uid) != 0) {   
             strcpy(peer_uid, uid);
             free(copy);
             return 1;
-        }                                                       // se não está disponível procura na próxima versão
+        }                                               // se não está disponível procura na próxima versão
     }
 
     free(copy);
     return 0;
 }
 
-// SEND_GET: cria pedido de ficheiro através da ligação TCP
+// SEND_GET: cria pedido de ficheiro e envia-o através da ligação TCP no socket com o peer escolhido
 int send_get(int fd_get, char *filename){
-    char message[32];                                       // máximo filename size é 24 + get + espaços+ \n +\0    ou FILENAMESIZE +6
+    char message[32];                                   // máximo filename size é 24 + get + espaços+ \n +\0    ou FILENAMESIZE +6
 
     int size = snprintf(message, sizeof(message), "GET %s\n", filename);        // constrói a mensagem  GET foto.jpg\n
-    if (size < 0 || (size_t)size >= sizeof(message)) {                                  // verifica que cabe no buffer
+    if (size < 0 || (size_t)size >= sizeof(message)) {                          // verifica que cabe no buffer
         printf("invalid GET message\n");
         return 0;
     }
@@ -273,10 +273,10 @@ int send_get(int fd_get, char *filename){
 
 // RECEIVE_FILE: recebe o conteúdo do ficheiro do peer e cria-o localmente 
 int receive_file(int fd_get, char* filename) {
-    char response[MAXSIZE];                 // resposta do peer (RGT NOK/RGT OK bytes conteudo\n)
-    char command[MAXSIZE];                  // RGT
-    char status [MAXSIZE];                  // OK, NOK
-    int total = 0, spaces = 0;              // total: bytes da response, Fsize tamanho ficheiro da response
+    char response[MAXSIZE];                             // resposta do peer (RGT NOK/RGT OK bytes conteudo\n)
+    char command[MAXSIZE];                              // RGT
+    char status [MAXSIZE];                              // OK, NOK
+    int total = 0, spaces = 0;                          // total: bytes da response, Fsize tamanho ficheiro da response
     int Fsize;
     ssize_t bytes;
 
@@ -289,15 +289,15 @@ int receive_file(int fd_get, char* filename) {
         }
 
        char c = response[total];
-       total++;                                 // total de caracteres recebidos até agora
+       total++;                                         // total de caracteres recebidos até agora
        if(c == ' ') spaces++;
-       if(spaces == 3 || c == '\n') break;      // spaces = 3 o próximo byte é conteúdo e '\n' para casos de NOK (sem filename)
+       if(spaces == 3 || c == '\n') break;              // spaces = 3 o próximo byte é conteúdo e '\n' para casos de NOK (sem filename)
     }
     // para de ler do socket quando acaba a resposta ou o conteúdo começa no byte seguinte
-    response[total] = '\0';                     // fica com o lido do socket
+    response[total] = '\0';                             // fica com o lido do socket
     int n = sscanf(response, "%3s %3s %d", command, status, &Fsize);
 
-    if (n < 2 || strcmp(command, "RGT") != 0) {
+    if (n < 2 || strcmp(command, "RGT") != 0) {         // verifica se a resposta é válida
         printf("Invalid peer response\n");  
         return 0;
     }
@@ -312,9 +312,10 @@ int receive_file(int fd_get, char* filename) {
     }
     
     char filename_aux[FILENAMESIZE + 6];
-    snprintf(filename_aux, sizeof(filename_aux), "%s(1)", filename);
+    // acrescenta (1) ao nome original para nao escrever no ficheiro definitivo caso seja um ficheiro com o mesmo nome mas conteúdo diferente
+    snprintf(filename_aux, sizeof(filename_aux), "%s(1)", filename);    
 
-    // abrimos o ficheiro localmente (se não existir é criado, se existir o conteúdo anterior é apagado)
+    // abrimos o ficheiro localmente 
     FILE *file = fopen(filename_aux, "wb");             
 
     if (file == NULL) {
@@ -322,8 +323,8 @@ int receive_file(int fd_get, char* filename) {
         return 0;
     }
 
-    char content[MAXSIZE];                      // buffer que armazena o conteúdo do ficheiro recebido
-    total = 0;                                  // nº bytes do ficheiro guardados
+    char content[MAXSIZE];                              // buffer que armazena o conteúdo do ficheiro recebido
+    total = 0;                                          // nº bytes do ficheiro guardados
 
     // lê do socket o resto da mensagem que contém o conteúdo do ficheiro
     while (total < Fsize) {    
@@ -504,7 +505,6 @@ void convert_ds(char *command, User *user, char * ds_command, char *filename, in
         sprintf(ds_command, "LOU %s %s\n", user->uid, user->password);
     } else if (strcmp(command, "unregister") == 0) {
         sprintf(ds_command, "UNR %s %s\n", user->uid, user->password);
-        //phase 2
     } else if (strcmp(command, "publish") == 0) {
         sprintf(ds_command, "PUB %s %s %s %d %s\n", user->uid, user->password, filename, Fsize, label); 
     } else if (strcmp(command, "remove") == 0) {
@@ -560,14 +560,14 @@ int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tc
 
     set_timeout(fd_tcp, 5);
 
-    if (connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen) == -1) { //inicia a ligação TCP com o DS
+    if (connect(fd_tcp, res_tcp->ai_addr, res_tcp->ai_addrlen) == -1) { // inicia a ligação TCP com o DS
         perror("connect");
         close(fd_tcp);
         return 0;
     }
 
 
-    while (total < size) {
+    while (total < size) {                                              // envia a mensagem ao DS
         n = write(fd_tcp, message + total, size - total);
         
         if (n < 0) {
@@ -583,9 +583,9 @@ int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tc
         }
         total += n;
     }
-    total = 0;
+    total = 0;                                                          // capacity é a capacidade do versions
     while (total < capacity - 1) {
-        n = read(fd_tcp, response + total, capacity - 1 - total);
+        n = read(fd_tcp, response + total, capacity - 1 - total);       // recebe a resposta do DS
         if (n == -1) {
             perror("read");
             close(fd_tcp);
@@ -613,15 +613,15 @@ int ds_tcp_communication( char *message, char *response, struct addrinfo *res_tc
 
 // DS_REPLY: recebe a resposta do DS e imprime a mensagem apropriada para o utilizador
 void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
-    char command[MAXSIZE]; // RLI, RLO, RUR, RPB, RRM, RLS, RVR
-    char status [MAXSIZE]; // OK, REG, NOK, NLG, UNR, WRP
+    char command[MAXSIZE];                                  // RLI, RLO, RUR, RPB, RRM, RLS, RVR
+    char status [MAXSIZE];                                  // OK, REG, NOK, NLG, UNR, WRP
     int n = sscanf(response, "%s %s\n", command, status);
 
     if (n ==1 && strcmp(command, "ERR") == 0) {
         printf("error\n");  
         return;
     }
-    if(n != 2) { //o resto tem que ter exatamente 2 campos
+    if(n != 2) {                                            // o resto tem que ter exatamente 2 campos
         printf("Invalid DS response\n");
         return;
     }
@@ -672,7 +672,7 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
         } else if (strcmp(status, "WRP") == 0) {
             printf("Incorrect password\n");         
         } 
-    }  else if (strcmp(command, "RPB") == 0) {
+    }  else if (strcmp(command, "RPB") == 0) {              // PUBLISH
         if(strcmp(status, "OK") == 0) {
             printf("Successful publication\n");
 
@@ -688,7 +688,7 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
         } else if (strcmp(status, "NOK") == 0) {
             printf("Incorrect publish attempt\n");
         }
-    } else if (strcmp(command, "RRM") == 0) {
+    } else if (strcmp(command, "RRM") == 0) {               // REMOVE
         
         if(strcmp(status, "OK") == 0) {
             printf("Successful removal\n");
@@ -697,7 +697,7 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
             printf("User not logged in\n");
             
         } else if (strcmp(status, "UNR") == 0) {
-            printf("User not registered\n");        //nao esta no enunciado mas faz sentido lol
+            printf("User not registered\n");        
 
         } else if (strcmp(status, "WRP") == 0) {
             printf("Incorrect password\n");
@@ -705,12 +705,12 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
         } else if (strcmp(status, "NOK") == 0) {
             printf("File not published\n");
         }
-    } else if (strcmp(command, "RLS") == 0) {
+    } else if (strcmp(command, "RLS") == 0) {               // LIST
         if(strcmp(status, "OK") == 0) {
             print_list(response);
             
         } else if (strcmp(status, "NOK") == 0) {
-            printf("No published resources\n");         //nao esta enunciado
+            printf("No published resources\n");         
         }
     } else if (strcmp(command, "RVR") == 0) {
         if(strcmp(status, "OK") == 0) {
@@ -718,12 +718,9 @@ void ds_reply(char *response, User *user, char *peer_ip, int *peer_tcpport) {
         } else if (strcmp(status, "NOK") == 0) {
             printf("No versions available\n");
         }
-    } else if (strcmp(command, "RWH") == 0) { 
-        //peer_ip[0] = '\0';
-        //*peer_tcpport = 0;                 
+    } else if (strcmp(command, "RWH") == 0) {                // WHERE                
         if(strcmp(status, "OK") == 0) {                     
-            if(sscanf(response, "RWH OK %15s %d", peer_ip, peer_tcpport) == 2 
-        && valid_peerport(*peer_tcpport)) {
+            if(sscanf(response, "RWH OK %15s %d", peer_ip, peer_tcpport) == 2 && valid_peerport(*peer_tcpport)) {
                 printf("Peer available found IP: %s, TCP port: %d\n", peer_ip, *peer_tcpport);
             } else {
                 peer_ip[0] = '\0';
@@ -747,10 +744,9 @@ int connect_peer(char *peer_ip, int peer_tcpport) {
     struct addrinfo hints_peer, *res_get;
     char peerport_str[6];
 
-    fd_get = socket(AF_INET, SOCK_STREAM, 0);               // cria o socket TCO
+    fd_get = socket(AF_INET, SOCK_STREAM, 0);               // cria o socket TCP
     if (fd_get == -1) {
         perror("socket");
-        //é preciso dar freeaddrinfo(res_get) aqui? 
         return -1;
     }
 
@@ -777,7 +773,7 @@ int connect_peer(char *peer_ip, int peer_tcpport) {
     }
 
     freeaddrinfo(res_get);
-    return fd_get;                                          // devolve o fd do sokcet se funcionar
+    return fd_get;                                          // devolve o fd do socket se funcionar
 }
 
 // SIGNALS 
@@ -785,5 +781,5 @@ int connect_peer(char *peer_ip, int peer_tcpport) {
 // handler do signal ctrl + c para dar logout
 void handle_sigint(int sig) {
     (void)sig;
-    ctrl_c = 1;                                         // handler do signal ctrl + c para dar logout
+    ctrl_c = 1;                                             // handler do signal ctrl + c para dar logout
 }

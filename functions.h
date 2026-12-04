@@ -1,6 +1,7 @@
 #ifndef FUNCTIONS_H
 #define FUNCTIONS_H
 
+// BIBLIOTECAS
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,7 +14,7 @@
 #include <errno.h>
 #include <signal.h>
 
-// CONSTANTS
+// CONSTANTES
 #define MAXSIZE 2048      
 #define UID_SIZE 6
 #define PASSWORD_SIZE 8
