@@ -52,4 +52,7 @@ ORGANIZAÇÃO DOS FICHEIROS
 
 ROBUSTEZ
 
-A aplicação inclui validação dos argumentos e comandos introduzidos pelo utilizador, tratamento de erros nas chamadas de sistema e nas mensagens do protocolo, assim como timeouts para evitar bloqueios indefinidos. Foram também implementados ciclos de leitura e escrita para lidar com transferências parciais de dados em TCP, verificações do estado de autenticação do utilizador e o fecho adequado dos sockets e ficheiros utilizados, de modo a evitar que a aplicação termine inesperadamente em situações de erro.
+A aplicação inclui validação dos argumentos e comandos introduzidos pelo utilizador, tratamento de erros nas chamadas 
+de sistema e nas mensagens do protocolo, assim como timeouts para evitar bloqueios indefinidos. Foram também implementados 
+ciclos de leitura e escrita para lidar com transferências parciais de dados em TCP, verificações do estado de autenticação do utilizador 
+e o fecho adequado dos sockets e ficheiros utilizados, de modo a evitar que a aplicação termine inesperadamente em situações de erro.
